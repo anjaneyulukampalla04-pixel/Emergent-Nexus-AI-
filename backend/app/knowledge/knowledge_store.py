@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import os
 import re
 import textwrap
 import uuid
@@ -85,7 +86,7 @@ class FastLocalEmbedding:
 _chroma_client = None
 _collection = None
 
-CHROMA_DIR = Path("./chroma_store")
+CHROMA_DIR = Path(os.getenv("CHROMA_DIR", "./chroma_store"))
 COLLECTION_NAME = "aether_knowledge"
 CHUNK_SIZE = 500
 CHUNK_OVERLAP = 50

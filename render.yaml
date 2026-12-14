@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: emergent-nexus-ai
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health/ready
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: staging
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        value: sqlite:////tmp/aether.db
+      - key: CHROMA_DIR
+        value: /tmp/chroma_store
+      - key: BROKER_BACKEND
+        value: memory
+      - key: REQUIRE_AUTH
+        value: "false"
+      - key: ALLOW_SELF_REGISTRATION
+        value: "true"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

@@ -45,8 +45,10 @@ import type {
   LLMUsageSummary,
 } from '../types/enterprise';
 
-const API_BASE = '/api/v1';
-const LLM_API_BASE = '/api/llm';
+const _viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
+const API_ORIGIN = (_viteEnv?.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const API_BASE = `${API_ORIGIN}/api/v1`;
+const LLM_API_BASE = `${API_ORIGIN}/api/llm`;
 
 export class ApiError extends Error {
   status: number;
@@ -142,7 +144,7 @@ export async function getAgentConfigs(): Promise<AgentConfigsResponse> {
   return handleResponse<AgentConfigsResponse>(await apiFetch(`${API_BASE}/workflows/agents/config`));
 }
 export async function getHealth(): Promise<{ status: string }> {
-  return handleResponse<{ status: string }>(await fetch('/health'));
+  return handleResponse<{ status: string }>(await fetch(`${API_ORIGIN}/health`));
 }
 
 // ---- Phase 3: Projects & Deliverables ---------------------------------------
