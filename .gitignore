@@ -46,11 +46,11 @@ frontend/dist/
 *.db-shm
 *.sqlite
 *.sqlite3
-chroma_store/
-backend/chroma_store/
-deliverables/
-backend/deliverables/
-.review_tmp/
+/chroma_store/
+/backend/chroma_store/
+/deliverables/
+/backend/deliverables/
+/.review_tmp/
 
 # Testing
 .coverage

@@ -22,7 +22,7 @@ frontend/dist
 *.tsbuildinfo
 chroma_store
 backend/chroma_store
-deliverables
+/deliverables
 backend/deliverables
 .pytest_cache
 backend/.pytest_cache
