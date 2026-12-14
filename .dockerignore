@@ -17,6 +17,7 @@ __pycache__
 backend/.env
 !backend/.env.example
 frontend/node_modules
+frontend/package-lock.json
 frontend/dist
 *.tsbuildinfo
 chroma_store
