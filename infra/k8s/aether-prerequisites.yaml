@@ -1,0 +1,113 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aether-intelligence
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aether-config
+  namespace: aether-intelligence
+data:
+  ENVIRONMENT: production
+  OPENAI_MODEL: gpt-4o-mini
+  BROKER_BACKEND: redis
+  BROKER_URL: redis://aether-redis:6379/0
+  REQUIRE_AUTH: 'true'
+  ALLOW_SELF_REGISTRATION: 'false'
+  CORS_ORIGINS: '["https://aether.example.com"]'
+  FRONTEND_BASE_URL: https://aether.example.com
+  WORKER_CONCURRENCY: '4'
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: aether-secrets
+  namespace: aether-intelligence
+type: Opaque
+stringData:
+  OPENAI_API_KEY: replace-via-vault-or-external-secrets
+  JWT_SECRET_KEY: replace-with-32-byte-random-secret
+  DATABASE_URL: postgresql://aether:replace-password@aether-postgres:5432/aether_db
+  DATA_ENCRYPTION_KEY: replace-with-generated-fernet-key
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aether-redis
+  namespace: aether-intelligence
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aether-redis
+  template:
+    metadata:
+      labels:
+        app: aether-redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+        command:
+        - redis-server
+        - --appendonly
+        - 'yes'
+        volumeMounts:
+        - name: redis-data
+          mountPath: /data
+      volumes:
+      - name: redis-data
+        persistentVolumeClaim:
+          claimName: aether-redis-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aether-redis
+  namespace: aether-intelligence
+spec:
+  selector:
+    app: aether-redis
+  ports:
+  - port: 6379
+    targetPort: 6379
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aether-deliverables
+  namespace: aether-intelligence
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aether-knowledge
+  namespace: aether-intelligence
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aether-redis-data
+  namespace: aether-intelligence
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi

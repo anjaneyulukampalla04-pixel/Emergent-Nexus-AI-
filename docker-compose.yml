@@ -1,0 +1,220 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      - DATABASE_URL=sqlite:////app/data/aether.db
+      - CORS_ORIGINS=["http://localhost:5173","http://localhost:4173"]
+      - VALIDATION_RUNNER_ENABLED=true
+      - VALIDATION_QUEUE_DIR=/app/validation_queue
+    volumes:
+      - backend_data:/app/data
+      - deliverables_data:/app/deliverables
+      - chroma_data:/app/chroma_store
+      - validation_queue_data:/app/validation_queue
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+
+  validation-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 32
+    mem_limit: 768m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "assert b'/runner/worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-vite-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/vite.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/vite_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-node-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/node.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/node_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-go-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/go.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+      - /work:rw,exec,nosuid,nodev,size=512m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/go_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-java-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/java.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/java_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-dotnet-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/dotnet.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/dotnet_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  backend_data:
+  deliverables_data:
+  chroma_data:
+  validation_queue_data:

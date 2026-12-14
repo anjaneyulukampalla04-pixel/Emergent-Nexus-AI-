@@ -1,0 +1,313 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aether}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a long URL-safe secret}
+      POSTGRES_DB: ${POSTGRES_DB:-aether_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aether} -d ${POSTGRES_DB:-aether_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    expose:
+      - "8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      - ENVIRONMENT=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-aether}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a long URL-safe secret}@postgres:5432/${POSTGRES_DB:-aether_db}
+      - BROKER_BACKEND=redis
+      - BROKER_URL=redis://redis:6379/0
+      - REQUIRE_AUTH=true
+      - ALLOW_SELF_REGISTRATION=false
+      - VALIDATION_RUNNER_ENABLED=true
+      - VALIDATION_QUEUE_DIR=/app/validation_queue
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - deliverables_data:/app/deliverables
+      - chroma_data:/app/chroma_store
+      - validation_queue_data:/app/validation_queue
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+  validation-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 32
+    mem_limit: 768m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "assert b'/runner/worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-vite-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/vite.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/vite_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-node-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/node.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/node_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-go-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/go.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+      - /work:rw,exec,nosuid,nodev,size=512m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/go_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-java-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/java.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/java_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  validation-dotnet-runner:
+    build:
+      context: ./backend
+      dockerfile: validation/dotnet.Dockerfile
+    environment:
+      - VALIDATION_QUEUE_DIR=/queue
+    volumes:
+      - validation_queue_data:/queue
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "assert b'/runner/dotnet_worker.py' in open('/proc/1/cmdline','rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      - ENVIRONMENT=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-aether}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a long URL-safe secret}@postgres:5432/${POSTGRES_DB:-aether_db}
+      - BROKER_BACKEND=redis
+      - BROKER_URL=redis://redis:6379/0
+      - REQUIRE_AUTH=true
+      - ALLOW_SELF_REGISTRATION=false
+      - VALIDATION_RUNNER_ENABLED=true
+      - VALIDATION_QUEUE_DIR=/app/validation_queue
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - deliverables_data:/app/deliverables
+      - chroma_data:/app/chroma_store
+      - validation_queue_data:/app/validation_queue
+    command: ["python", "-m", "app.orchestration.worker"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "assert b'app.orchestration.worker' in open('/proc/1/cmdline','rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD before production deployment}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  deliverables_data:
+  chroma_data:
+  validation_queue_data:
+  prometheus_data:
+  grafana_data:

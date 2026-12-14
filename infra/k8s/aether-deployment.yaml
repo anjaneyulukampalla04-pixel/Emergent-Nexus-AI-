@@ -1,0 +1,195 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aether-backend
+  namespace: aether-intelligence
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: aether-backend
+  template:
+    metadata:
+      labels:
+        app: aether-backend
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+      - name: backend
+        image: aether-intelligence/backend:v0.4.0
+        ports:
+        - containerPort: 8000
+        envFrom:
+        - configMapRef:
+            name: aether-config
+        - secretRef:
+            name: aether-secrets
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        volumeMounts:
+        - name: deliverables
+          mountPath: /app/deliverables
+        - name: knowledge-store
+          mountPath: /app/chroma_store
+      volumes:
+      - name: deliverables
+        persistentVolumeClaim:
+          claimName: aether-deliverables
+      - name: knowledge-store
+        persistentVolumeClaim:
+          claimName: aether-knowledge
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: aether-intelligence
+spec:
+  selector:
+    app: aether-backend
+  ports:
+  - port: 8000
+    targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aether-worker
+  namespace: aether-intelligence
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aether-worker
+  template:
+    metadata:
+      labels:
+        app: aether-worker
+    spec:
+      containers:
+      - name: worker
+        image: aether-intelligence/backend:v0.4.0
+        command:
+        - python
+        - -m
+        - app.orchestration.worker
+        envFrom:
+        - configMapRef:
+            name: aether-config
+        - secretRef:
+            name: aether-secrets
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        volumeMounts:
+        - name: deliverables
+          mountPath: /app/deliverables
+        - name: knowledge-store
+          mountPath: /app/chroma_store
+      volumes:
+      - name: deliverables
+        persistentVolumeClaim:
+          claimName: aether-deliverables
+      - name: knowledge-store
+        persistentVolumeClaim:
+          claimName: aether-knowledge
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: aether-backend-hpa
+  namespace: aether-intelligence
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: aether-backend
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aether-frontend
+  namespace: aether-intelligence
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: aether-frontend
+  template:
+    metadata:
+      labels:
+        app: aether-frontend
+    spec:
+      containers:
+      - name: frontend
+        image: aether-intelligence/frontend:v0.4.0
+        ports:
+        - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aether-frontend
+  namespace: aether-intelligence
+spec:
+  selector:
+    app: aether-frontend
+  ports:
+  - port: 80
+    targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aether-frontend
+  namespace: aether-intelligence
+spec:
+  tls:
+  - hosts:
+    - aether.example.com
+    secretName: aether-tls
+  rules:
+  - host: aether.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: aether-frontend
+            port:
+              number: 80
